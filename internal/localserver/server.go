@@ -4,8 +4,11 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
+	"regexp"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -31,13 +34,28 @@ const (
 const timeout = 300 * time.Second
 const shutdownTimeout = 3 * time.Second
 
+func isValidPortAddr(addr string) bool {
+	match, _ := regexp.MatchString(`^:\d+$`, addr)
+	if !match {
+		return false
+	}
+
+	portStr := addr[1:]
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		return false
+	}
+
+	return port >= 1 && port <= 65535
+}
+
 type LocalServer struct {
 	srv           *http.Server
+	address       string
 	providedState string
 	responseCode  string
 	err           error
 	shutdownOnce  sync.Once
-	errorChan     chan error
 }
 
 func successfulAuthResponse(w http.ResponseWriter) {
@@ -51,19 +69,31 @@ func errorAuthResponse(err string, w http.ResponseWriter) {
 	_ = tmpl.Execute(w, authErrorData{Message: err})
 }
 
-func NewLocalServer() *LocalServer {
-	ls := &LocalServer{}
+func NewLocalServer(address ...string) (*LocalServer, error) {
+	if len(address) > 0 {
+		providedAddr := address[0]
 
-	mux := http.NewServeMux()
-	srv := &http.Server{Addr: ":8080", Handler: mux}
-	mux.HandleFunc("/", ls.singleHandler())
+		if !isValidPortAddr(providedAddr) {
+			return nil, errors.New("invalid port address")
+		}
 
-	ls.srv = srv
-	return ls
+		return &LocalServer{
+			address: providedAddr,
+		}, nil
+	}
+
+	return &LocalServer{
+		address: ":8080",
+	}, nil
 }
 
 func (s *LocalServer) singleHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+
 		s.shutdownOnce.Do(func() {
 			values := r.URL.Query()
 
@@ -95,20 +125,23 @@ func (s *LocalServer) singleHandler() http.HandlerFunc {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 				defer cancel()
-				if err := s.srv.Shutdown(ctx); err != nil {
-					s.errorChan <- err
-				}
-				close(s.errorChan)
+
+				_ = s.srv.Shutdown(ctx)
 			}()
 		})
 	}
 }
 
 func (s *LocalServer) Run(state string) (string, error) {
-	serverErr := make(chan error, 1)
-	s.errorChan = serverErr
+	fmt.Println("Starting server...")
+	s.shutdownOnce = sync.Once{}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", s.singleHandler())
+	s.srv = &http.Server{Addr: ":8080", Handler: mux}
 
 	s.providedState = state
+	serverErr := make(chan error, 1)
 
 	go func() {
 		err := s.srv.ListenAndServe()
@@ -129,7 +162,6 @@ func (s *LocalServer) Run(state string) (string, error) {
 		if err := s.srv.Shutdown(shutdownCtx); err != nil {
 			return "", err
 		}
-
 		return "", errors.New("server timed out waiting for callback")
 
 	case err := <-serverErr:
