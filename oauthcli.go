@@ -1,17 +1,38 @@
 package oauthcli
 
-type OAuthSessionHandler interface {
+import (
+	"errors"
+	"oauthcli/internal/github"
+	"oauthcli/internal/localserver"
+)
+
+type SessionHandler interface {
 	FetchToken() (string, error)
 	CheckAuth() (bool, error)
 	ReAuth() (string, error)
 }
 
-type Options struct {
-	ClientId     string
-	ClientSecret string
-	Scopes       []string
-}
+type Provider string
 
-func NewSessionHandler(provider string, options Options) OAuthSessionHandler {
-	return nil
+const (
+	Github Provider = "github"
+)
+
+func NewSessionHandler(provider Provider, options any, address string) (SessionHandler, error) {
+	ls, err := localserver.NewLocalServer(address)
+	if err != nil {
+		return nil, err
+	}
+
+	switch provider {
+	case Github:
+		localOptions, ok := options.(github.Options)
+		if !ok {
+			panic("invalid options type")
+		}
+
+		return github.NewSession(localOptions, ls), nil
+	default:
+		return nil, errors.New("unsupported provider")
+	}
 }

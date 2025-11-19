@@ -1,2 +1,4 @@
 .idea
 /cmd/main.go
+internal/.DS_Store
+.DS_Store
