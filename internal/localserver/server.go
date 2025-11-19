@@ -23,21 +23,12 @@ type authErrorData struct {
 	Message string
 }
 
-type redirectState int
-
-const (
-	mismatchState redirectState = iota
-	noCodeReturned
-	otherError
-	success
-)
-
 const timeout = 300 * time.Second
 const shutdownTimeout = 3 * time.Second
 const callbackPath = "/callback"
 
 func isValidPortAddr(addr string) bool {
-	match, _ := regexp.MatchString(`^:\d+$`, addr)
+	match, _ := regexp.MatchString(`^:\d{1,5}$`, addr)
 	if !match {
 		return false
 	}
@@ -99,38 +90,24 @@ func (s *LocalServer) singleHandler() http.HandlerFunc {
 		s.shutdownOnce.Do(func() {
 			values := r.URL.Query()
 
-			errState := success
-
 			state := values.Get("state")
-			if state != s.providedState {
-				errState = mismatchState
-			}
-
 			code := values.Get("code")
-			if code == "" {
-				errState = noCodeReturned
-			}
+			oauthErr := values.Get("error")
 
-			oauthError := values.Get("error")
-			if oauthError != "" {
-				errState = otherError
-				oauthErrorDescription := values.Get("error_description")
-				s.err = errors.New(fmt.Sprintf("%s: %s", oauthError, oauthErrorDescription))
-			}
-
-			switch errState {
-			case otherError:
-				errorAuthResponse("OAuth error", w)
-			case mismatchState:
-				errorAuthResponse("State mismatch", w)
+			if state != s.providedState {
 				s.err = errors.New("state mismatch")
-			case noCodeReturned:
-				errorAuthResponse("No code returned", w)
+				errorAuthResponse("State mismatch", w)
+			} else if oauthErr != "" {
+				desc := values.Get("error_description")
+				s.err = fmt.Errorf("%s: %s", oauthErr, desc)
+				errorAuthResponse("OAuth error", w)
+			} else if code == "" {
 				s.err = errors.New("no code returned")
-			default:
-				successfulAuthResponse(w)
+				errorAuthResponse("No code returned", w)
+			} else {
 				s.responseCode = code
 				s.err = nil
+				successfulAuthResponse(w)
 			}
 
 			go func() {

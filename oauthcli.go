@@ -28,7 +28,7 @@ func NewSessionHandler(provider Provider, options any, address string) (SessionH
 	case Github:
 		localOptions, ok := options.(github.Options)
 		if !ok {
-			panic("invalid options type")
+			return nil, errors.New("invalid options")
 		}
 
 		return github.NewSession(localOptions, ls), nil
