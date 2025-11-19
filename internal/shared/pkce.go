@@ -20,3 +20,22 @@ type PkceRequest struct {
 type PkceExchange struct {
 	CodeVerifier string
 }
+
+func GeneratePkceComponents(challengeMethod PkceCodeChallengeMethod) (PkceRequest, PkceExchange, error) {
+	codeVerifier, err := GenerateCodeVerifier()
+	if err != nil {
+		return PkceRequest{}, PkceExchange{}, err
+	}
+
+	codeChallenge, err := GenerateCodeChallenge(codeVerifier, challengeMethod)
+	if err != nil {
+		return PkceRequest{}, PkceExchange{}, err
+	}
+
+	return PkceRequest{
+			CodeChallenge:       codeChallenge,
+			CodeChallengeMethod: challengeMethod,
+		}, PkceExchange{
+			CodeVerifier: codeVerifier,
+		}, nil
+}

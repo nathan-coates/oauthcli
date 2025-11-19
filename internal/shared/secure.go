@@ -2,6 +2,7 @@ package shared
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"math/big"
@@ -41,6 +42,19 @@ func GenerateCodeVerifier() (string, error) {
 	}
 
 	return base64.RawURLEncoding.EncodeToString(randomBytes), nil
+}
+
+// GenerateCodeChallenge creates a code challenge from a code verifier.
+func GenerateCodeChallenge(verifier string, challengeMethod PkceCodeChallengeMethod) (string, error) {
+	switch challengeMethod {
+	case PkcePlain:
+		return verifier, nil
+	case PkceS256:
+		hash := sha256.Sum256([]byte(verifier))
+		return base64.RawURLEncoding.EncodeToString(hash[:]), nil
+	default:
+		return "", fmt.Errorf("unsupported challenge method: %s", challengeMethod)
+	}
 }
 
 // GenerateState creates a cryptographically random string (OAuth 2.0 state).
