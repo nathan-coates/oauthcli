@@ -12,7 +12,8 @@ func CreateAuthorizationCodeRequestUri(
 	redirectUri string,
 	scopes []string,
 	state string,
-	pkce PkceRequest,
+	pkceCodeChallenge string,
+	pkceCodeChallengeMethod PkceCodeChallengeMethod,
 	additional map[string]string,
 
 ) string {
@@ -22,8 +23,8 @@ func CreateAuthorizationCodeRequestUri(
 	params.Add("redirect_uri", redirectUri)
 	params.Add("scope", strings.Join(scopes, " "))
 	params.Add("state", state)
-	params.Add("code_challenge", pkce.CodeChallenge)
-	params.Add("code_challenge_method", string(pkce.CodeChallengeMethod))
+	params.Add("code_challenge", pkceCodeChallenge)
+	params.Add("code_challenge_method", string(pkceCodeChallengeMethod))
 
 	for key, value := range additional {
 		params.Add(key, value)
@@ -34,12 +35,11 @@ func CreateAuthorizationCodeRequestUri(
 
 // CreateAuthorizationCodeExchangeUri creates the authorization code exchange uri.
 func CreateAuthorizationCodeExchangeUri(
-	endpoint string,
 	code string,
 	redirectUri string,
 	clientId string,
 	clientSecret string,
-	pkce PkceExchange,
+	pkceCodeVerifier string,
 ) string {
 
 	params := url.Values{}
@@ -48,7 +48,7 @@ func CreateAuthorizationCodeExchangeUri(
 	params.Add("redirect_uri", redirectUri)
 	params.Add("client_id", clientId)
 	params.Add("client_secret", clientSecret)
-	params.Add("code_verifier", pkce.CodeVerifier)
+	params.Add("code_verifier", pkceCodeVerifier)
 
-	return endpoint + "?" + params.Encode()
+	return params.Encode()
 }

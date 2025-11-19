@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"oauthcli/internal/localserver"
 	"oauthcli/internal/shared"
+	"strings"
 	"time"
 )
 
@@ -45,8 +46,9 @@ type Session struct {
 
 	localServer *localserver.LocalServer
 
-	shared.PkceRequest
-	shared.PkceExchange
+	pkceCodeChallenge       string
+	pkceCodeChallengeMethod shared.PkceCodeChallengeMethod
+	pkceCodeVerifier        string
 }
 
 func NewSession(options Options, localServer *localserver.LocalServer) *Session {
@@ -60,13 +62,14 @@ func NewSession(options Options, localServer *localserver.LocalServer) *Session 
 }
 
 func (s *Session) generatePkceComponents() error {
-	req, res, err := shared.GeneratePkceComponents(shared.PkceS256)
+	components, err := shared.GeneratePkceComponents(shared.PkceS256)
 	if err != nil {
 		return err
 	}
 
-	s.PkceRequest = req
-	s.PkceExchange = res
+	s.pkceCodeChallenge = components.CodeChallenge
+	s.pkceCodeChallengeMethod = components.CodeChallengeMethod
+	s.pkceCodeVerifier = components.CodeVerifier
 	return nil
 }
 
@@ -77,21 +80,21 @@ func (s *Session) createAuthUrl(state string) string {
 		s.redirectUri,
 		[]string{},
 		state,
-		s.PkceRequest,
+		s.pkceCodeChallenge,
+		s.pkceCodeChallengeMethod,
 		map[string]string{
 			"login": s.login,
 		},
 	)
 }
 
-func (s *Session) createExchangeUri(code string) string {
+func (s *Session) createExchangeParams(code string) string {
 	return shared.CreateAuthorizationCodeExchangeUri(
-		tokenUrl,
 		code,
 		s.redirectUri,
 		s.clientId,
 		s.clientSecret,
-		s.PkceExchange,
+		s.pkceCodeVerifier,
 	)
 }
 
@@ -118,9 +121,9 @@ func (s *Session) FetchToken() (string, error) {
 		return "", err
 	}
 
-	exchangeUrl := s.createExchangeUri(code)
-	
-	req, err := http.NewRequest("POST", exchangeUrl, nil)
+	exchangeParams := s.createExchangeParams(code)
+
+	req, err := http.NewRequest("POST", tokenUrl, strings.NewReader(exchangeParams))
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
 	}

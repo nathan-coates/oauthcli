@@ -10,32 +10,26 @@ const (
 	PkceS256 PkceCodeChallengeMethod = "S256"
 )
 
-// PkceRequest represents the PKCE request parameters
-type PkceRequest struct {
+type PkceComponents struct {
 	CodeChallenge       string
 	CodeChallengeMethod PkceCodeChallengeMethod
+	CodeVerifier        string
 }
 
-// PkceExchange represents the PKCE exchange parameters
-type PkceExchange struct {
-	CodeVerifier string
-}
-
-func GeneratePkceComponents(challengeMethod PkceCodeChallengeMethod) (PkceRequest, PkceExchange, error) {
+func GeneratePkceComponents(challengeMethod PkceCodeChallengeMethod) (PkceComponents, error) {
 	codeVerifier, err := GenerateCodeVerifier()
 	if err != nil {
-		return PkceRequest{}, PkceExchange{}, err
+		return PkceComponents{}, err
 	}
 
 	codeChallenge, err := GenerateCodeChallenge(codeVerifier, challengeMethod)
 	if err != nil {
-		return PkceRequest{}, PkceExchange{}, err
+		return PkceComponents{}, err
 	}
 
-	return PkceRequest{
-			CodeChallenge:       codeChallenge,
-			CodeChallengeMethod: challengeMethod,
-		}, PkceExchange{
-			CodeVerifier: codeVerifier,
-		}, nil
+	return PkceComponents{
+		CodeChallenge:       codeChallenge,
+		CodeChallengeMethod: challengeMethod,
+		CodeVerifier:        codeVerifier,
+	}, nil
 }
