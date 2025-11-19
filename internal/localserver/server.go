@@ -28,11 +28,13 @@ type redirectState int
 const (
 	mismatchState redirectState = iota
 	noCodeReturned
+	otherError
 	success
 )
 
 const timeout = 300 * time.Second
 const shutdownTimeout = 3 * time.Second
+const callbackPath = "/callback"
 
 func isValidPortAddr(addr string) bool {
 	match, _ := regexp.MatchString(`^:\d+$`, addr)
@@ -89,7 +91,7 @@ func NewLocalServer(address ...string) (*LocalServer, error) {
 
 func (s *LocalServer) singleHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
+		if r.URL.Path != callbackPath {
 			http.NotFound(w, r)
 			return
 		}
@@ -109,7 +111,16 @@ func (s *LocalServer) singleHandler() http.HandlerFunc {
 				errState = noCodeReturned
 			}
 
+			oauthError := values.Get("error")
+			if oauthError != "" {
+				errState = otherError
+				oauthErrorDescription := values.Get("error_description")
+				s.err = errors.New(fmt.Sprintf("%s: %s", oauthError, oauthErrorDescription))
+			}
+
 			switch errState {
+			case otherError:
+				errorAuthResponse("OAuth error", w)
 			case mismatchState:
 				errorAuthResponse("State mismatch", w)
 				s.err = errors.New("state mismatch")
@@ -132,12 +143,15 @@ func (s *LocalServer) singleHandler() http.HandlerFunc {
 	}
 }
 
+func (s *LocalServer) Address() string {
+	return fmt.Sprintf("http://localhost%s/callback", s.address)
+}
+
 func (s *LocalServer) Run(state string) (string, error) {
-	fmt.Println("Starting server...")
 	s.shutdownOnce = sync.Once{}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", s.singleHandler())
+	mux.HandleFunc(callbackPath, s.singleHandler())
 	s.srv = &http.Server{Addr: ":8080", Handler: mux}
 
 	s.providedState = state
